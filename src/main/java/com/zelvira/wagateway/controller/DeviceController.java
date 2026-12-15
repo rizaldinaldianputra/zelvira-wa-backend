@@ -1,0 +1,177 @@
+package com.zelvira.wagateway.controller;
+
+import com.zelvira.wagateway.entity.Device;
+import com.zelvira.wagateway.service.DeviceService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestTemplate;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/v1/devices")
+public class DeviceController {
+
+    @Autowired
+    private DeviceService deviceService;
+
+    // We use RestTemplate to communicate with the Node.js WAJS engine
+    private final RestTemplate restTemplate = new RestTemplate();
+
+    @Value("${wajs.api.url:http://localhost:3001}")
+    private String wajsUrl;
+
+    @GetMapping
+    public List<Device> getAllDevices() {
+        syncFromWajsQuietly();
+        return deviceService.findAll();
+    }
+
+    @PostMapping("/sync")
+    public ResponseEntity<?> syncDevices() {
+        syncFromWajsQuietly();
+        return ResponseEntity.ok(deviceService.findAll());
+    }
+
+    private void syncFromWajsQuietly() {
+        try {
+            Map response = restTemplate.getForObject(wajsUrl + "/sessions", Map.class);
+            if (response != null && "success".equals(response.get("status"))) {
+                List<Map<String, Object>> sessions = (List<Map<String, Object>>) response.get("data");
+                if (sessions != null) {
+                    for (Map<String, Object> session : sessions) {
+                        String sessionId = (String) session.get("sessionId");
+                        String status = (String) session.get("status");
+                        String phone = (String) session.get("phone");
+                        if (sessionId != null) {
+                            deviceService.syncDeviceFromEngine(sessionId, status, phone);
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // WAJS not reachable or timing out, continue silently
+        }
+    }
+
+    @PostMapping("/init-session")
+    public ResponseEntity<?> initSession() {
+        String sessionId = "device-" + System.currentTimeMillis();
+        try {
+            restTemplate.postForObject(wajsUrl + "/sessions/init",
+                    Map.of("sessionId", sessionId), String.class);
+            return ResponseEntity.ok(Map.of("sessionId", sessionId));
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(Map.of("error", "Failed to reach WAJS engine: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping
+    public ResponseEntity<?> createDevice(@RequestBody Device device) {
+        device.setId(null);
+        if (device.getSessionId() == null || device.getSessionId().isEmpty()) {
+            device.setSessionId("device-" + System.currentTimeMillis());
+            // Notify WAJS to initialize this session if it wasn't pre-initialized
+            try {
+                restTemplate.postForObject(wajsUrl + "/sessions/init",
+                        Map.of("sessionId", device.getSessionId()), String.class);
+            } catch (Exception e) {
+                System.err.println("Failed to reach WAJS engine: " + e.getMessage());
+            }
+        }
+        if (device.getStatus() == null) {
+            device.setStatus("DISCONNECTED");
+        }
+
+        Device saved = deviceService.save(device);
+        return ResponseEntity.ok(saved);
+    }
+
+    @Autowired
+    private com.zelvira.wagateway.service.CurrentUserService currentUserService;
+
+    @PutMapping("/{id}")
+    public ResponseEntity<?> updateDevice(@PathVariable Long id, @RequestBody Device deviceDetails) {
+        return deviceService.findById(id).map(device -> {
+            if (deviceDetails.getName() != null)
+                device.setName(deviceDetails.getName());
+            if (deviceDetails.getIsDefault() != null)
+                device.setIsDefault(deviceDetails.getIsDefault());
+
+            // Handle Super Admin settings
+            if (currentUserService.getCurrentUser().getRole() == com.zelvira.wagateway.entity.Role.ROLE_SUPER_ADMIN) {
+                if (deviceDetails.getIsOtpSender() != null) {
+                    device.setIsOtpSender(deviceDetails.getIsOtpSender());
+                }
+                if (deviceDetails.getIsResender() != null) {
+                    device.setIsResender(deviceDetails.getIsResender());
+                }
+            }
+
+            // Sync status/phone from WAJS engine if requested
+            if (deviceDetails.getStatus() != null)
+                device.setStatus(deviceDetails.getStatus());
+            if (deviceDetails.getPhoneNumber() != null)
+                device.setPhoneNumber(deviceDetails.getPhoneNumber());
+
+            return ResponseEntity.ok(deviceService.save(device));
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
+    // Webhook/polling endpoint to fetch QR/status from WAJS
+    @GetMapping("/{id}/status")
+    public ResponseEntity<?> getDeviceStatus(@PathVariable Long id) {
+        return deviceService.findById(id).map(device -> {
+            try {
+                Map response = restTemplate.getForObject(wajsUrl + "/sessions/" + device.getSessionId() + "/status",
+                        Map.class);
+                if (response != null && "success".equals(response.get("status"))) {
+                    String status = (String) response.get("sessionStatus");
+                    String phone = (String) response.get("phone");
+
+                    if (status != null && !status.equals(device.getStatus())) {
+                        device.setStatus(status);
+                    }
+                    if (phone != null && !phone.equals(device.getPhoneNumber())) {
+                        device.setPhoneNumber(phone);
+                    }
+
+                    deviceService.save(device);
+                    response.put("device", device);
+                    return ResponseEntity.ok(response);
+                }
+            } catch (Exception e) {
+                // Engine might be down
+                device.setStatus("DISCONNECTED");
+                deviceService.save(device);
+            }
+            return ResponseEntity.ok(Map.of("status", "error", "device", device));
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/session-status/{sessionId}")
+    public ResponseEntity<?> getSessionStatusBySessionId(@PathVariable String sessionId) {
+        try {
+            Map response = restTemplate.getForObject(wajsUrl + "/sessions/" + sessionId + "/status", Map.class);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> deleteDevice(@PathVariable Long id) {
+        return deviceService.findById(id).map(device -> {
+            try {
+                restTemplate.delete(wajsUrl + "/sessions/" + device.getSessionId());
+            } catch (Exception e) {
+                System.err.println("Failed to delete session on WAJS engine: " + e.getMessage());
+            }
+            deviceService.deleteById(id);
+            return ResponseEntity.ok().build();
+        }).orElse(ResponseEntity.notFound().build());
+    }
+}
