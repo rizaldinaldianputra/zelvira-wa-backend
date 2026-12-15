@@ -12,6 +12,7 @@ public class DashboardStatsDTO {
     private long activeSchedules;
     private String waStatus;
     private List<CampaignSummaryDTO> recentCampaigns;
+    private TierQuotaDTO tierQuota;
 
     @Data
     public static class CampaignSummaryDTO {
@@ -21,5 +22,21 @@ public class DashboardStatsDTO {
         private int total;
         private String status;
         private String type;
+    }
+
+    @Data
+    public static class TierQuotaDTO {
+        private String tierName;
+        private boolean unlimited;
+        private long usedMessagesThisMonth;
+        private Integer maxMessagesPerMonth;
+        private long usedContacts;
+        private Integer maxContacts;
+        private long usedDevices;
+        private Integer maxDevices;
+        private long usedActiveCampaigns;
+        private Integer maxActiveCampaigns;
+        private long usedAutoResponderRules;
+        private Integer maxAutoResponderRules;
     }
 }

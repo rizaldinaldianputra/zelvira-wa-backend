@@ -20,6 +20,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 public class CampaignRunnerService {
@@ -133,7 +134,24 @@ public class CampaignRunnerService {
 
         String sessionId = resolveSessionId(campaign, organization);
 
-        for (CampaignLog log : logsToProcess) {
+        int minDelaySec = campaign.getMinDelaySeconds() != null && campaign.getMinDelaySeconds() >= 3
+                ? campaign.getMinDelaySeconds()
+                : 15;
+        int maxDelaySec = campaign.getMaxDelaySeconds() != null && campaign.getMaxDelaySeconds() >= minDelaySec
+                ? campaign.getMaxDelaySeconds()
+                : Math.max(minDelaySec + 10, 35);
+        int batchSize = campaign.getBatchSize() != null && campaign.getBatchSize() > 0
+                ? campaign.getBatchSize()
+                : 25;
+        int batchRestSec = campaign.getBatchRestSeconds() != null && campaign.getBatchRestSeconds() >= 0
+                ? campaign.getBatchRestSeconds()
+                : 120;
+
+        int sentInRun = 0;
+        int consecutiveFailures = 0;
+
+        for (int i = 0; i < logsToProcess.size(); i++) {
+            CampaignLog log = logsToProcess.get(i);
             if ("SENT".equalsIgnoreCase(log.getStatus())) {
                 continue;
             }
@@ -166,13 +184,42 @@ public class CampaignRunnerService {
                 currentStatus.setSentCount((currentSent == null ? 0 : currentSent) + 1);
                 campaignRepository.save(currentStatus);
 
-                // Delay 5 seconds to prevent ban
-                Thread.sleep(5000);
+                consecutiveFailures = 0;
+                sentInRun++;
+
+                boolean hasMorePending = i < logsToProcess.size() - 1;
+                if (hasMorePending) {
+                    if (batchSize > 0 && batchRestSec > 0 && sentInRun % batchSize == 0) {
+                        System.out.println("[ANTI-BAN] Campaign " + campaignId + " completed batch of " + batchSize
+                                + ". Resting for " + batchRestSec + "s...");
+                        sleepWithPauseCheck(campaignId, batchRestSec);
+                    } else {
+                        int delaySec = ThreadLocalRandom.current().nextInt(minDelaySec, maxDelaySec + 1);
+                        System.out.println("[ANTI-BAN] Waiting random delay " + delaySec + "s before next message...");
+                        sleepWithPauseCheck(campaignId, delaySec);
+                    }
+                }
             } catch (Exception e) {
-                System.err.println("Failed to send message in campaign " + campaignId + ": " + e.getMessage());
+                String err = e.getMessage() != null ? e.getMessage() : "Unknown error";
+                System.err.println("Failed to send message in campaign " + campaignId + ": " + err);
                 log.setStatus("FAILED");
-                log.setErrorMessage(e.getMessage());
+                log.setErrorMessage(err);
                 campaignLogRepository.save(log);
+
+                consecutiveFailures++;
+                boolean fatalSessionIssue = err.contains("No ready WhatsApp session")
+                        || err.contains("DISCONNECTED")
+                        || err.contains("detached Frame")
+                        || err.toLowerCase().contains("banned")
+                        || err.toLowerCase().contains("blocked");
+
+                if (fatalSessionIssue || consecutiveFailures >= 3) {
+                    System.err.println("[ANTI-BAN AUTO-PAUSE] Pausing campaign " + campaignId
+                            + " due to consecutive failures (" + consecutiveFailures + ") or session/ban error.");
+                    currentStatus.setStatus("paused");
+                    campaignRepository.save(currentStatus);
+                    break;
+                }
             }
         }
 
@@ -181,6 +228,19 @@ public class CampaignRunnerService {
         if (finalStatus != null && "running".equals(finalStatus.getStatus())) {
             finalStatus.setStatus("completed");
             campaignRepository.save(finalStatus);
+        }
+    }
+
+    private void sleepWithPauseCheck(Long campaignId, int totalSeconds) throws InterruptedException {
+        int remaining = totalSeconds;
+        while (remaining > 0) {
+            int step = Math.min(5, remaining);
+            Thread.sleep(step * 1000L);
+            remaining -= step;
+            Campaign latest = campaignRepository.findById(campaignId).orElse(null);
+            if (latest == null || !"running".equals(latest.getStatus())) {
+                break;
+            }
         }
     }
 

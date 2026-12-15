@@ -5,6 +5,10 @@ import com.zelvira.wagateway.entity.Campaign;
 import com.zelvira.wagateway.entity.Device;
 import com.zelvira.wagateway.entity.MessageLog;
 import com.zelvira.wagateway.entity.Organization;
+import com.zelvira.wagateway.entity.Role;
+import com.zelvira.wagateway.entity.Tier;
+import com.zelvira.wagateway.entity.User;
+import com.zelvira.wagateway.repository.AutoResponderRuleRepository;
 import com.zelvira.wagateway.repository.CampaignRepository;
 import com.zelvira.wagateway.repository.ContactRepository;
 import com.zelvira.wagateway.repository.DeviceRepository;
@@ -18,6 +22,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -37,6 +43,9 @@ public class DashboardController {
 
     @Autowired
     private DeviceRepository deviceRepository;
+
+    @Autowired
+    private AutoResponderRuleRepository autoResponderRuleRepository;
 
     @Autowired
     private CurrentUserService currentUserService;
@@ -96,8 +105,42 @@ public class DashboardController {
 
         List<Device> devices = deviceRepository.findByOrganization(organization);
         boolean isConnected = devices.stream().anyMatch(
-                d -> "CONNECTED".equalsIgnoreCase(d.getStatus()) || (d.getIsDefault() != null && d.getIsDefault()));
+                d -> "CONNECTED".equalsIgnoreCase(d.getStatus())
+                        || "READY".equalsIgnoreCase(d.getStatus())
+                        || (d.getIsDefault() != null && d.getIsDefault()));
         stats.setWaStatus(isConnected ? "connected" : "disconnected");
+
+        User currentUser = currentUserService.getCurrentUser();
+        DashboardStatsDTO.TierQuotaDTO quota = new DashboardStatsDTO.TierQuotaDTO();
+        boolean isSuperAdmin = currentUser != null && currentUser.getRole() == Role.ROLE_SUPER_ADMIN;
+        Tier tier = currentUser != null ? currentUser.getTier() : null;
+
+        quota.setUnlimited(isSuperAdmin);
+        quota.setTierName(isSuperAdmin ? "Super Admin (Unlimited)" : (tier != null ? tier.getName() : "Free"));
+
+        LocalDateTime monthStart = today.withDayOfMonth(1).atStartOfDay();
+        LocalDateTime monthEnd = monthStart.plusMonths(1);
+        long sentThisMonth = messageLogRepository.countByOrganizationAndDirectionAndStatusAndSentAtBetween(
+                organization, "OUT", "SENT", monthStart, monthEnd);
+        long activeCampaignsCount = campaignRepository.countByOrganizationAndStatusIn(
+                organization, Arrays.asList("running", "RUNNING", "scheduled", "SCHEDULED"));
+        long autoResponderCount = autoResponderRuleRepository.countByOrganization(organization);
+
+        quota.setUsedMessagesThisMonth(sentThisMonth);
+        quota.setUsedContacts(stats.getTotalContacts());
+        quota.setUsedDevices(devices.size());
+        quota.setUsedActiveCampaigns(activeCampaignsCount);
+        quota.setUsedAutoResponderRules(autoResponderCount);
+
+        if (!isSuperAdmin && tier != null) {
+            quota.setMaxMessagesPerMonth(
+                    tier.getMaxMessagesPerMonth() != null ? tier.getMaxMessagesPerMonth() : tier.getMaxSends());
+            quota.setMaxContacts(tier.getMaxContacts());
+            quota.setMaxDevices(tier.getMaxDevices() != null ? tier.getMaxDevices() : tier.getMaxConnects());
+            quota.setMaxActiveCampaigns(tier.getMaxActiveCampaigns());
+            quota.setMaxAutoResponderRules(tier.getMaxAutoResponderRules());
+        }
+        stats.setTierQuota(quota);
 
         return stats;
     }

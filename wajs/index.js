@@ -55,6 +55,22 @@ function isDetachedFrameError(errMsg) {
         errMsg.includes('Execution context was destroyed');
 }
 
+async function simulateHumanTyping(client, chatId) {
+    try {
+        const chat = await client.getChatById(chatId);
+        if (chat && typeof chat.sendStateTyping === 'function') {
+            await chat.sendStateTyping();
+            const typingMs = 1500 + Math.floor(Math.random() * 1800);
+            await new Promise(resolve => setTimeout(resolve, typingMs));
+            if (typeof chat.clearState === 'function') {
+                await chat.clearState();
+            }
+        }
+    } catch {
+        // Ignore typing simulation errors on unsupported/new chats
+    }
+}
+
 async function recoverSession(sessionId) {
     const existing = sessions.get(sessionId);
     if (existing) {
@@ -506,6 +522,7 @@ app.post('/send', async (req, res) => {
             if (!numberId) {
                 console.warn(`[SEND-${targetSessionId}] WARNING: Number ${formattedNumber} is not registered on WhatsApp!`);
             }
+            await simulateHumanTyping(targetSession.client, targetJid);
             sentMsg = await targetSession.client.sendMessage(targetJid, message);
         }
         postWebhookLog({
@@ -586,6 +603,7 @@ app.post('/send-media', async (req, res) => {
 
     try {
         const media = new MessageMedia(mimetype, base64, filename || 'file');
+        await simulateHumanTyping(targetSession.client, formattedNumber);
         await targetSession.client.sendMessage(formattedNumber, media, { caption: caption || '' });
 
         postWebhookLog({

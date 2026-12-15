@@ -59,6 +59,18 @@ public class CampaignService {
                     if (campaignDetails.getMediaUrl() != null) {
                         campaign.setMediaUrl(campaignDetails.getMediaUrl());
                     }
+                    if (campaignDetails.getMinDelaySeconds() != null) {
+                        campaign.setMinDelaySeconds(campaignDetails.getMinDelaySeconds());
+                    }
+                    if (campaignDetails.getMaxDelaySeconds() != null) {
+                        campaign.setMaxDelaySeconds(campaignDetails.getMaxDelaySeconds());
+                    }
+                    if (campaignDetails.getBatchSize() != null) {
+                        campaign.setBatchSize(campaignDetails.getBatchSize());
+                    }
+                    if (campaignDetails.getBatchRestSeconds() != null) {
+                        campaign.setBatchRestSeconds(campaignDetails.getBatchRestSeconds());
+                    }
                     if (campaignDetails.getStatus() != null) {
                         if (isActive(campaignDetails.getStatus())) {
                             tierLimitService.enforceActiveCampaignLimit(alreadyActive);
