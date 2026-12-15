@@ -40,6 +40,9 @@ public class Campaign {
     @Column(name = "total_count")
     private Integer totalCount = 0;
 
+    @org.hibernate.annotations.Formula("(SELECT COUNT(l.id) FROM campaign_logs l WHERE l.campaign_id = id AND l.status = 'FAILED')")
+    private Integer failedCount = 0;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt = LocalDateTime.now();
 

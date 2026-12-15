@@ -59,4 +59,20 @@ public class ContactGroupController {
         service.deleteById(id);
         return ResponseEntity.noContent().build();
     }
+
+    @PutMapping("/{id}/members")
+    @Operation(summary = "Assign/update contacts belonging to this group")
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<?> updateMembers(@PathVariable Long id, @RequestBody java.util.Map<String, Object> body) {
+        Object rawIds = body.get("contactIds");
+        List<Long> contactIds = new java.util.ArrayList<>();
+        if (rawIds instanceof List<?> list) {
+            for (Object item : list) {
+                if (item != null) {
+                    contactIds.add(Long.valueOf(item.toString()));
+                }
+            }
+        }
+        return ResponseEntity.ok(service.updateGroupMembers(id, contactIds));
+    }
 }

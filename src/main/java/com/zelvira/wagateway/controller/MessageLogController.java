@@ -123,10 +123,14 @@ public class MessageLogController {
                 String replyText = rule.getReplyMessage();
                 String replyTo = targetNumber;
                 System.out.println("DEBUG: Sending keyword auto-reply to " + replyTo + " via session " + sessionId);
-                if (rule.getMediaUrl() != null && !rule.getMediaUrl().isBlank()) {
-                    wajsClientService.sendMedia(sessionId, replyTo, rule.getMediaUrl(), replyText);
-                } else {
-                    wajsClientService.sendMessage(sessionId, replyTo, replyText);
+                try {
+                    if (rule.getMediaUrl() != null && !rule.getMediaUrl().isBlank()) {
+                        wajsClientService.sendMedia(sessionId, replyTo, rule.getMediaUrl(), replyText);
+                    } else {
+                        wajsClientService.sendMessage(sessionId, replyTo, replyText);
+                    }
+                } catch (Exception e) {
+                    System.err.println("Keyword Auto-reply error for session " + sessionId + ": " + e.getMessage());
                 }
             } else {
                 // Fallback to AI Assistant if enabled for this device session

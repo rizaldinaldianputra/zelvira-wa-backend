@@ -2,10 +2,12 @@ package com.zelvira.wagateway.controller;
 
 import com.zelvira.wagateway.entity.Device;
 import com.zelvira.wagateway.service.DeviceService;
+import com.zelvira.wagateway.service.WajsClientService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.List;
@@ -17,6 +19,9 @@ public class DeviceController {
 
     @Autowired
     private DeviceService deviceService;
+
+    @Autowired
+    private WajsClientService wajsClientService;
 
     // We use RestTemplate to communicate with the Node.js WAJS engine
     private final RestTemplate restTemplate = new RestTemplate();
@@ -172,6 +177,79 @@ public class DeviceController {
             }
             deviceService.deleteById(id);
             return ResponseEntity.ok().build();
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/{id}/test")
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<?> testDeviceConnection(@PathVariable Long id,
+            @RequestBody(required = false) Map<String, String> body) {
+        return deviceService.findById(id).map(device -> {
+            try {
+                Map<String, Object> statusResp = restTemplate.getForObject(
+                        wajsUrl + "/sessions/" + device.getSessionId() + "/status", Map.class);
+                String sessionStatus = statusResp != null && statusResp.get("sessionStatus") != null
+                        ? statusResp.get("sessionStatus").toString()
+                        : "UNKNOWN";
+                String livePhone = statusResp != null && statusResp.get("phone") != null
+                        ? statusResp.get("phone").toString()
+                        : device.getPhoneNumber();
+
+                if (!"READY".equalsIgnoreCase(sessionStatus)) {
+                    device.setStatus(sessionStatus);
+                    deviceService.save(device);
+                    return ResponseEntity.badRequest().body(Map.of(
+                            "status", "error",
+                            "sessionStatus", sessionStatus,
+                            "message", "Session WAJS belum READY (status: " + sessionStatus
+                                    + "). Silakan scan QR ulang di menu Devices."));
+                }
+
+                if (livePhone != null && !livePhone.isBlank()) {
+                    device.setPhoneNumber(livePhone);
+                }
+                device.setStatus("READY");
+                deviceService.save(device);
+
+                String targetNumber = body != null && body.get("targetNumber") != null
+                        && !body.get("targetNumber").trim().isEmpty()
+                                ? body.get("targetNumber").trim()
+                                : livePhone;
+
+                if (targetNumber == null || targetNumber.isBlank()) {
+                    return ResponseEntity.badRequest().body(Map.of(
+                            "status", "error",
+                            "sessionStatus", "READY",
+                            "message", "Nomor tujuan test tidak tersedia."));
+                }
+
+                String customMsg = body != null && body.get("message") != null
+                        && !body.get("message").trim().isEmpty()
+                                ? body.get("message").trim()
+                                : "✅ Test Koneksi Zelvira WA Gateway berhasil! Perangkat \"" + device.getName()
+                                        + "\" aktif dan siap mengirim pesan.";
+
+                wajsClientService.sendMessage(device.getSessionId(), targetNumber, customMsg);
+
+                return ResponseEntity.ok(Map.of(
+                        "status", "success",
+                        "sessionStatus", "READY",
+                        "phone", livePhone != null ? livePhone : "",
+                        "targetNumber", targetNumber,
+                        "message", "WA Gateway terhubung (READY) dan pesan test berhasil dikirim ke " + targetNumber));
+            } catch (HttpClientErrorException.NotFound nf) {
+                device.setStatus("DISCONNECTED");
+                deviceService.save(device);
+                return ResponseEntity.badRequest().body(Map.of(
+                        "status", "error",
+                        "sessionStatus", "DISCONNECTED",
+                        "message", "Session " + device.getSessionId()
+                                + " tidak ditemukan di engine WAJS (folder sesi .wwebjs_auth kosong). Silakan hapus perangkat ini lalu Add Device & scan QR ulang di menu Devices."));
+            } catch (Exception e) {
+                return ResponseEntity.badRequest().body(Map.of(
+                        "status", "error",
+                        "message", "Gagal melakukan test koneksi WA Gateway: " + e.getMessage()));
+            }
         }).orElse(ResponseEntity.notFound().build());
     }
 }

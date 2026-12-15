@@ -38,6 +38,7 @@ public class WajsClientService {
             System.out.println("Sent message via WAJS to " + targetNumber);
         } catch (Exception e) {
             System.err.println("Failed to send message via WAJS: " + e.getMessage());
+            throw new RuntimeException("Failed to send message via WAJS: " + e.getMessage(), e);
         }
     }
 
@@ -99,6 +100,7 @@ public class WajsClientService {
             System.out.println("Sent media via WAJS to " + targetNumber);
         } catch (Exception e) {
             System.err.println("Failed to send media via WAJS: " + e.getMessage());
+            throw new RuntimeException("Failed to send media via WAJS: " + e.getMessage(), e);
         }
     }
 }

@@ -47,6 +47,32 @@ function getErrorMessage(error) {
     try { return JSON.stringify(error); } catch { return String(error); }
 }
 
+function isDetachedFrameError(errMsg) {
+    if (!errMsg) return false;
+    return errMsg.includes('detached Frame') ||
+        errMsg.includes('Target closed') ||
+        errMsg.includes('Session closed') ||
+        errMsg.includes('Execution context was destroyed');
+}
+
+async function recoverSession(sessionId) {
+    const existing = sessions.get(sessionId);
+    if (existing) {
+        if (existing.status === 'RECONNECTING') return;
+        existing.status = 'RECONNECTING';
+        try {
+            if (existing.client) await existing.client.destroy();
+        } catch {
+            // ignore destroy error on broken page
+        }
+        sessions.delete(sessionId);
+    }
+    console.log(`[SESSION-${sessionId}] Detached browser frame detected. Auto-reinitializing session...`);
+    setTimeout(() => {
+        initSession(sessionId);
+    }, 1000);
+}
+
 async function postWebhookLog(payload) {
     try {
         const res = await fetch(`${BACKEND_URL}/api/v1/webhook/wa-log`, {
@@ -524,6 +550,9 @@ app.post('/send', async (req, res) => {
         }).catch(() => { });
 
         res.status(500).json({ status: 'error', message: 'Failed to send message', error: errMsg });
+        if (isDetachedFrameError(errMsg)) {
+            recoverSession(targetSessionId);
+        }
     }
 });
 
@@ -587,6 +616,9 @@ app.post('/send-media', async (req, res) => {
         }).catch(() => { });
 
         res.status(500).json({ status: 'error', message: 'Failed to send media', error: errMsg });
+        if (isDetachedFrameError(errMsg)) {
+            recoverSession(targetSessionId);
+        }
     }
 });
 
