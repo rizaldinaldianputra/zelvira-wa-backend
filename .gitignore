@@ -31,3 +31,17 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Node.js / WAJS ###
+node_modules/
+.wwebjs_auth/
+.wwebjs_cache/
+.env
+.env.*
+!.env.example
+*.log
+npm-debug.log*
+
+### OS ###
+.DS_Store
+Thumbs.db
