@@ -1,0 +1,57 @@
+services:
+  wagateway:
+    build:
+      context: .
+    container_name: zelixawa_backend
+    restart: always
+    environment:
+      - DB_HOST=${DB_HOST:-zelvira-postgres}
+      - DB_NAME=${POSTGRES_DB:-zelvira-wa}
+      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER:-zelvira}
+      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD:-15031996}
+      - REDIS_HOST=${REDIS_HOST:-zelvira-redis}
+      - MINIO_URL=${MINIO_URL:-http://zelvira-minio:9000}
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-zelvira}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-15031996}
+      - MINIO_BUCKET=${MINIO_BUCKET:-zelixa-wa}
+      - WAJS_URL=http://wajs:3001
+      - FRONTEND_CLIENT_URL=${FRONTEND_CLIENT_URL:-https://zelvira.co.id}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-https://api-wa.zelvira.co.id/api/auth/google/callback}
+      - ZENZIVA_URL=${ZENZIVA_URL:-https://console.zenziva.net/waofficial/api/sendWAOfficial/}
+      - ZENZIVA_USERKEY=${ZENZIVA_USERKEY:-}
+      - ZENZIVA_PASSKEY=${ZENZIVA_PASSKEY:-}
+      - ZENZIVA_BRAND=${ZENZIVA_BRAND:-Zelvira}
+      - MIDTRANS_SERVER_KEY=${MIDTRANS_SERVER_KEY:-}
+      - MIDTRANS_CLIENT_KEY=${MIDTRANS_CLIENT_KEY:-}
+      - MIDTRANS_IS_PRODUCTION=${MIDTRANS_IS_PRODUCTION:-true}
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8082}:8080"
+    networks:
+      - default
+      - zelvira-network
+
+  wajs:
+    build:
+      context: ./wajs
+    container_name: wajs_whatsapp_engine
+    restart: always
+    environment:
+      - BACKEND_URL=http://wagateway:8080
+    ports:
+      - "127.0.0.1:${WAJS_PORT:-3001}:3001"
+    volumes:
+      - wajs_session:/app/.wwebjs_auth
+    depends_on:
+      - wagateway
+    shm_size: "2gb"
+    networks:
+      - default
+
+volumes:
+  wajs_session:
+
+networks:
+  zelvira-network:
+    external: true
