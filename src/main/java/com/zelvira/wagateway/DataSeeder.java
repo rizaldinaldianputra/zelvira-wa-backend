@@ -33,13 +33,16 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     public void run(String... args) throws Exception {
         // Initialize 3 Default Tiers: Free, Starter, Pro
-        Tier freeTier = seedTier("Free", 1, 100, 500, 1, 3, 100,
+        Tier freeTier = seedTier("Free", 0L, "Paket dasar gratis untuk mencoba Zelvira WA Gateway",
+                1, 100, 500, 1, 3, 100,
                 Arrays.asList("dashboard", "contacts", "devices", "products"));
 
-        seedTier("Starter", 3, 2500, 10000, 5, 10, 500,
+        seedTier("Starter", 99000L, "Cocok untuk UMKM & toko online berkembang",
+                3, 2500, 10000, 5, 10, 500,
                 Arrays.asList("dashboard", "contacts", "groups", "devices", "campaigns", "schedule", "autoresponder", "products", "logs"));
 
-        seedTier("Pro", 10, 25000, 100000, 50, 50, 5000,
+        seedTier("Pro", 249000L, "Kapasitas besar untuk bisnis & agensi",
+                10, 25000, 100000, 50, 50, 5000,
                 Arrays.asList("dashboard", "contacts", "groups", "devices", "campaigns", "schedule", "autoresponder", "ai-assistant", "products", "logs", "settings"));
 
         // Initialize Super Admin
@@ -64,12 +67,14 @@ public class DataSeeder implements CommandLineRunner {
         });
     }
 
-    private Tier seedTier(String name, int maxDevices, int maxContacts, int maxMessages,
+    private Tier seedTier(String name, long price, String description, int maxDevices, int maxContacts, int maxMessages,
                           int maxCampaigns, int maxAutoResponder, int maxImports, List<String> menus) {
         Tier tier = tierRepository.findByName(name).orElse(null);
         if (tier == null) {
             tier = new Tier();
             tier.setName(name);
+            tier.setPrice(price);
+            tier.setDescription(description);
             tier.setMaxDevices(maxDevices);
             tier.setMaxConnects(maxDevices);
             tier.setMaxContacts(maxContacts);
@@ -82,6 +87,14 @@ public class DataSeeder implements CommandLineRunner {
             return tierRepository.save(tier);
         } else {
             boolean modified = false;
+            if (tier.getPrice() == null || (price > 0 && tier.getPrice() == 0L)) {
+                tier.setPrice(price);
+                modified = true;
+            }
+            if (tier.getDescription() == null || tier.getDescription().isBlank()) {
+                tier.setDescription(description);
+                modified = true;
+            }
             if (tier.getMaxDevices() == null) { tier.setMaxDevices(maxDevices); modified = true; }
             if (tier.getMaxConnects() == null) { tier.setMaxConnects(maxDevices); modified = true; }
             if (tier.getMaxContacts() == null) { tier.setMaxContacts(maxContacts); modified = true; }
