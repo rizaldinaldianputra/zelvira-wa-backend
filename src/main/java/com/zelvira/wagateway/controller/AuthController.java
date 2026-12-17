@@ -8,6 +8,7 @@ import com.zelvira.wagateway.dto.WaLoginRequest;
 import com.zelvira.wagateway.dto.WaOtpVerifyRequest;
 import com.zelvira.wagateway.entity.Role;
 import com.zelvira.wagateway.entity.User;
+import com.zelvira.wagateway.repository.UserRepository;
 import com.zelvira.wagateway.security.CustomUserDetails;
 import com.zelvira.wagateway.security.JwtUtil;
 import com.zelvira.wagateway.service.AuthService;
@@ -19,6 +20,7 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
@@ -43,6 +45,12 @@ public class AuthController {
 
     @Autowired
     private AuthService authService;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     @Value("${app.frontend.url:http://localhost:3000}")
     private String frontendUrl;
@@ -219,6 +227,29 @@ public class AuthController {
                 user.getRole() == Role.ROLE_SUPER_ADMIN ? Arrays.asList("ALL")
                         : (user.getTier() != null ? user.getTier().getAccessibleMenus() : Collections.emptyList()),
                 Boolean.TRUE.equals(user.getTermsAccepted()),
-                user.getTier() != null ? user.getTier().getName() : "Free"));
+                user.getTier() != null ? user.getTier().getName() : "Free",
+                user.getPhoneNumber(),
+                user.getOrganization() != null ? user.getOrganization().getName() : null,
+                Boolean.TRUE.equals(user.getIsEmailVerified())));
+    }
+
+    @PostMapping("/change-password")
+    public ResponseEntity<?> changePassword(Authentication authentication, @RequestBody Map<String, String> body) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof CustomUserDetails userDetails)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Unauthorized"));
+        }
+        String currentPassword = body.get("currentPassword");
+        String newPassword = body.get("newPassword");
+        if (newPassword == null || newPassword.trim().length() < 6) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Password baru minimal 6 karakter."));
+        }
+        User user = userRepository.findById(userDetails.getUser().getId())
+                .orElseThrow(() -> new RuntimeException("User tidak ditemukan"));
+        if (currentPassword == null || !passwordEncoder.matches(currentPassword, user.getPassword())) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Password lama tidak sesuai."));
+        }
+        user.setPassword(passwordEncoder.encode(newPassword.trim()));
+        userRepository.save(user);
+        return ResponseEntity.ok(Map.of("status", "ok", "message", "Password berhasil diperbarui!"));
     }
 }

@@ -109,12 +109,17 @@ async function syncContactsToBackend(sessionId, client) {
         const uniqueMap = new Map();
 
         for (const c of rawContacts) {
-            if (!c || c.isGroup || c.isMe) continue;
+            if (!c || c.isGroup || c.isMe || c.isUser === false) continue;
             if (!c.id || c.id.server !== 'c.us') continue;
             if (!c.isMyContact) continue;
 
-            const phone = String(c.number || c.id.user || '').replace(/\D/g, '');
-            if (!phone || phone.length < 6) continue;
+            // For @c.us contacts, id.user is the canonical WhatsApp phone number; skip >14 digits (LIDs)
+            const jidDigits = String(c.id.user || '').replace(/\D/g, '');
+            const numDigits = String(c.number || '').replace(/\D/g, '');
+            const phone = (jidDigits.length >= 8 && jidDigits.length <= 14)
+                ? jidDigits
+                : (numDigits.length >= 8 && numDigits.length <= 14 ? numDigits : '');
+            if (!phone) continue;
 
             const name = String(c.name || c.pushname || c.shortName || phone).trim() || phone;
             if (!uniqueMap.has(phone)) {
