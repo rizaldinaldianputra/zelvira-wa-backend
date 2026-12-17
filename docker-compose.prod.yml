@@ -2,7 +2,7 @@ services:
   wagateway:
     build:
       context: .
-    container_name: zelixawa_backend
+    container_name: zelvirawa_backend
     restart: always
     environment:
       - DB_HOST=${DB_HOST:-zelvira-postgres}
@@ -48,6 +48,7 @@ services:
     shm_size: "2gb"
     networks:
       - default
+      - zelvira-network
 
 volumes:
   wajs_session:
