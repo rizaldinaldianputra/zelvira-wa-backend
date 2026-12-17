@@ -72,6 +72,12 @@ public class AuthService {
                         .orElseThrow(() -> new RuntimeException("Error: Tier " + targetTierName + " or Free Tier is not found.")));
         user.setTier(selectedTier);
         user.setRole(Role.ROLE_USER);
+        if (Boolean.TRUE.equals(request.getTermsAccepted())) {
+            user.setTermsAccepted(true);
+            user.setTermsAcceptedAt(LocalDateTime.now());
+        } else {
+            user.setTermsAccepted(false);
+        }
 
         user = userRepository.save(user);
 

@@ -10,4 +10,5 @@ public class RegisterRequest {
     private String organizationName;
     private String phoneNumber;
     private String tier;
+    private Boolean termsAccepted;
 }

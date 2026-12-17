@@ -75,7 +75,9 @@ public class AuthController {
                 user.getEmail(),
                 user.getRole().name(),
                 user.getRole() == Role.ROLE_SUPER_ADMIN ? Arrays.asList("ALL")
-                        : (user.getTier() != null ? user.getTier().getAccessibleMenus() : Collections.emptyList())));
+                        : (user.getTier() != null ? user.getTier().getAccessibleMenus() : Collections.emptyList()),
+                Boolean.TRUE.equals(user.getTermsAccepted()),
+                user.getTier() != null ? user.getTier().getName() : "Free"));
     }
 
     @PostMapping("/register")
@@ -116,7 +118,9 @@ public class AuthController {
                 user.getEmail(),
                 user.getRole().name(),
                 user.getRole() == Role.ROLE_SUPER_ADMIN ? Arrays.asList("ALL")
-                        : (user.getTier() != null ? user.getTier().getAccessibleMenus() : Collections.emptyList())));
+                        : (user.getTier() != null ? user.getTier().getAccessibleMenus() : Collections.emptyList()),
+                Boolean.TRUE.equals(user.getTermsAccepted()),
+                user.getTier() != null ? user.getTier().getName() : "Free"));
     }
 
     @GetMapping("/google/start")
@@ -213,6 +217,8 @@ public class AuthController {
                 user.getEmail(),
                 user.getRole().name(),
                 user.getRole() == Role.ROLE_SUPER_ADMIN ? Arrays.asList("ALL")
-                        : (user.getTier() != null ? user.getTier().getAccessibleMenus() : Collections.emptyList())));
+                        : (user.getTier() != null ? user.getTier().getAccessibleMenus() : Collections.emptyList()),
+                Boolean.TRUE.equals(user.getTermsAccepted()),
+                user.getTier() != null ? user.getTier().getName() : "Free"));
     }
 }

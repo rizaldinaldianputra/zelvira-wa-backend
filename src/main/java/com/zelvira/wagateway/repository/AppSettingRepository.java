@@ -10,4 +10,6 @@ public interface AppSettingRepository extends JpaRepository<AppSetting, Long> {
     java.util.List<AppSetting> findByOrganization(Organization organization);
 
     java.util.Optional<AppSetting> findByIdAndOrganization(Long id, Organization organization);
+
+    java.util.Optional<AppSetting> findFirstBySettingKeyAndOrganizationIsNull(String settingKey);
 }

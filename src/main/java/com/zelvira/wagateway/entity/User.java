@@ -50,4 +50,10 @@ public class User {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Role role;
+
+    @Column(name = "terms_accepted", columnDefinition = "boolean default false")
+    private Boolean termsAccepted = false;
+
+    @Column(name = "terms_accepted_at")
+    private java.time.LocalDateTime termsAcceptedAt;
 }
