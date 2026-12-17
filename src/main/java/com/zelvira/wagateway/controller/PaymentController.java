@@ -48,11 +48,26 @@ public class PaymentController {
         return tierRepository.findAll();
     }
 
+    @GetMapping("/api/v1/payments/config")
+    @Operation(summary = "Get Midtrans Snap client key & mode")
+    public Map<String, Object> getMidtransConfig() {
+        return Map.of(
+                "clientKey", midtransService.getClientKey(),
+                "isProduction", midtransService.isProduction()
+        );
+    }
+
     @GetMapping("/api/v1/payments/history")
-    @Operation(summary = "Get current user's payment transactions")
+    @Operation(summary = "Get current user's payment transactions (auto-checks PENDING expiry/status)")
     public List<PaymentTransaction> getHistory() {
         User user = currentUserService.getCurrentUser();
-        return paymentTransactionRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
+        List<PaymentTransaction> list = paymentTransactionRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
+        for (PaymentTransaction tx : list) {
+            if ("PENDING".equalsIgnoreCase(tx.getStatus())) {
+                syncPendingTransaction(tx);
+            }
+        }
+        return list;
     }
 
     @PostMapping("/api/v1/payments/upgrade")
@@ -139,20 +154,9 @@ public class PaymentController {
             ));
         }
 
-        Map<String, Object> statusResp = midtransService.getTransactionStatus(orderId);
-        String txStatus = statusResp.get("transaction_status") != null
-                ? statusResp.get("transaction_status").toString()
-                : "";
-        String fraudStatus = statusResp.get("fraud_status") != null
-                ? statusResp.get("fraud_status").toString()
-                : "";
+        String txStatus = syncPendingTransaction(tx);
 
-        boolean isPaid = "settlement".equalsIgnoreCase(txStatus)
-                || ("capture".equalsIgnoreCase(txStatus)
-                && (fraudStatus.isEmpty() || "accept".equalsIgnoreCase(fraudStatus)));
-
-        if (isPaid) {
-            activateTierForTransaction(tx);
+        if ("PAID".equalsIgnoreCase(tx.getStatus())) {
             return ResponseEntity.ok(Map.of(
                     "status", "PAID",
                     "tierName", tx.getTargetTierName(),
@@ -160,19 +164,46 @@ public class PaymentController {
             ));
         }
 
-        if ("expire".equalsIgnoreCase(txStatus)) {
-            tx.setStatus("EXPIRED");
-            paymentTransactionRepository.save(tx);
-        } else if ("cancel".equalsIgnoreCase(txStatus) || "deny".equalsIgnoreCase(txStatus)) {
-            tx.setStatus("FAILED");
-            paymentTransactionRepository.save(tx);
-        }
-
         return ResponseEntity.ok(Map.of(
                 "status", tx.getStatus(),
                 "midtransStatus", txStatus,
-                "message", "Status pembayaran saat ini: " + txStatus
+                "message", "EXPIRED".equalsIgnoreCase(tx.getStatus())
+                        ? "Transaksi sudah kedaluwarsa (EXPIRED). Silakan buat transaksi upgrade baru."
+                        : "Status pembayaran saat ini: " + (txStatus.isEmpty() ? tx.getStatus() : txStatus)
         ));
+    }
+
+    private String syncPendingTransaction(PaymentTransaction tx) {
+        if (!"PENDING".equalsIgnoreCase(tx.getStatus())) {
+            return tx.getStatus();
+        }
+        try {
+            Map<String, Object> statusResp = midtransService.getTransactionStatus(tx.getOrderId());
+            String txStatus = str(statusResp.get("transaction_status"));
+            String fraudStatus = str(statusResp.get("fraud_status"));
+
+            boolean isPaid = "settlement".equalsIgnoreCase(txStatus)
+                    || ("capture".equalsIgnoreCase(txStatus)
+                    && (fraudStatus.isEmpty() || "accept".equalsIgnoreCase(fraudStatus)));
+
+            if (isPaid) {
+                activateTierForTransaction(tx);
+            } else if ("expire".equalsIgnoreCase(txStatus)) {
+                tx.setStatus("EXPIRED");
+                paymentTransactionRepository.save(tx);
+            } else if ("cancel".equalsIgnoreCase(txStatus) || "deny".equalsIgnoreCase(txStatus)) {
+                tx.setStatus("FAILED");
+                paymentTransactionRepository.save(tx);
+            }
+            return txStatus;
+        } catch (Exception e) {
+            // Snap transaction never opened/expired after 24h
+            if (tx.getCreatedAt() != null && tx.getCreatedAt().isBefore(LocalDateTime.now().minusHours(24))) {
+                tx.setStatus("EXPIRED");
+                paymentTransactionRepository.save(tx);
+            }
+            return "";
+        }
     }
 
     @PostMapping("/api/v1/webhook/midtrans")
