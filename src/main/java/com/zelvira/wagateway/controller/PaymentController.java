@@ -67,17 +67,14 @@ public class PaymentController {
                 .orElseThrow(() -> new RuntimeException("Tier tidak ditemukan"));
 
         User user = currentUserService.getCurrentUser();
-        long price = targetTier.getPrice() != null ? targetTier.getPrice() : 0L;
+        if (user.getTier() != null && user.getTier().getId().equals(targetTier.getId())) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Anda sudah menggunakan paket ini."));
+        }
 
-        // Free tier or zero-price tier switch directly
+        long price = targetTier.getPrice() != null ? targetTier.getPrice() : 0L;
         if (price <= 0) {
-            user.setTier(targetTier);
-            userRepository.save(user);
-            return ResponseEntity.ok(Map.of(
-                    "status", "PAID",
-                    "freeSwitch", true,
-                    "tierName", targetTier.getName(),
-                    "message", "Paket berhasil diubah ke " + targetTier.getName()
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", "Harga paket belum diatur atau Rp 0. Semua upgrade paket wajib melalui pembayaran Midtrans."
             ));
         }
 
@@ -123,8 +120,16 @@ public class PaymentController {
     @PostMapping("/api/v1/payments/check/{orderId}")
     @Operation(summary = "Verify payment status via Midtrans Status API and activate tier if paid")
     public ResponseEntity<?> checkAndActivate(@PathVariable String orderId) {
+        User currentUser = currentUserService.getCurrentUser();
         PaymentTransaction tx = paymentTransactionRepository.findByOrderId(orderId)
                 .orElseThrow(() -> new RuntimeException("Transaksi tidak ditemukan"));
+
+        if (!tx.getUserId().equals(currentUser.getId())) {
+            return ResponseEntity.status(403).body(Map.of("message", "Akses ditolak untuk transaksi ini."));
+        }
+        if (tx.getAmount() == null || tx.getAmount() <= 0) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Nominal transaksi tidak valid."));
+        }
 
         if ("PAID".equalsIgnoreCase(tx.getStatus())) {
             return ResponseEntity.ok(Map.of(
