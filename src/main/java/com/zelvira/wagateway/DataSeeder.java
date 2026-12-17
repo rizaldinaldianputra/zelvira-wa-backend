@@ -39,11 +39,13 @@ public class DataSeeder implements CommandLineRunner {
 
         seedTier("Starter", 99000L, "Cocok untuk UMKM & toko online berkembang",
                 3, 2500, 10000, 5, 10, 500,
-                Arrays.asList("dashboard", "contacts", "groups", "devices", "campaigns", "schedule", "autoresponder", "products", "logs"));
+                Arrays.asList("dashboard", "contacts", "groups", "devices", "campaigns", "schedule", "autoresponder",
+                        "products", "logs"));
 
         seedTier("Pro", 249000L, "Kapasitas besar untuk bisnis & agensi",
                 10, 25000, 100000, 50, 50, 5000,
-                Arrays.asList("dashboard", "contacts", "groups", "devices", "campaigns", "schedule", "autoresponder", "ai-assistant", "products", "logs", "settings"));
+                Arrays.asList("dashboard", "contacts", "groups", "devices", "campaigns", "schedule", "autoresponder",
+                        "ai-assistant", "products", "logs", "settings"));
 
         // Initialize Super Admin
         if (!userRepository.existsByUsername("superadmin")) {
@@ -68,7 +70,7 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     private Tier seedTier(String name, long price, String description, int maxDevices, int maxContacts, int maxMessages,
-                          int maxCampaigns, int maxAutoResponder, int maxImports, List<String> menus) {
+            int maxCampaigns, int maxAutoResponder, int maxImports, List<String> menus) {
         Tier tier = tierRepository.findByName(name).orElse(null);
         if (tier == null) {
             tier = new Tier();
@@ -95,14 +97,38 @@ public class DataSeeder implements CommandLineRunner {
                 tier.setDescription(description);
                 modified = true;
             }
-            if (tier.getMaxDevices() == null) { tier.setMaxDevices(maxDevices); modified = true; }
-            if (tier.getMaxConnects() == null) { tier.setMaxConnects(maxDevices); modified = true; }
-            if (tier.getMaxContacts() == null) { tier.setMaxContacts(maxContacts); modified = true; }
-            if (tier.getMaxMessagesPerMonth() == null) { tier.setMaxMessagesPerMonth(maxMessages); modified = true; }
-            if (tier.getMaxSends() == null) { tier.setMaxSends(maxMessages); modified = true; }
-            if (tier.getMaxActiveCampaigns() == null) { tier.setMaxActiveCampaigns(maxCampaigns); modified = true; }
-            if (tier.getMaxAutoResponderRules() == null) { tier.setMaxAutoResponderRules(maxAutoResponder); modified = true; }
-            if (tier.getMaxImports() == null) { tier.setMaxImports(maxImports); modified = true; }
+            if (tier.getMaxDevices() == null) {
+                tier.setMaxDevices(maxDevices);
+                modified = true;
+            }
+            if (tier.getMaxConnects() == null) {
+                tier.setMaxConnects(maxDevices);
+                modified = true;
+            }
+            if (tier.getMaxContacts() == null) {
+                tier.setMaxContacts(maxContacts);
+                modified = true;
+            }
+            if (tier.getMaxMessagesPerMonth() == null) {
+                tier.setMaxMessagesPerMonth(maxMessages);
+                modified = true;
+            }
+            if (tier.getMaxSends() == null) {
+                tier.setMaxSends(maxMessages);
+                modified = true;
+            }
+            if (tier.getMaxActiveCampaigns() == null) {
+                tier.setMaxActiveCampaigns(maxCampaigns);
+                modified = true;
+            }
+            if (tier.getMaxAutoResponderRules() == null) {
+                tier.setMaxAutoResponderRules(maxAutoResponder);
+                modified = true;
+            }
+            if (tier.getMaxImports() == null) {
+                tier.setMaxImports(maxImports);
+                modified = true;
+            }
             if (tier.getAccessibleMenus() == null || tier.getAccessibleMenus().isEmpty()) {
                 tier.setAccessibleMenus(menus);
                 modified = true;
