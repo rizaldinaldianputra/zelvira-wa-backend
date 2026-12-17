@@ -17,6 +17,9 @@ public class Tier {
     @Column(nullable = false, unique = true)
     private String name;
 
+    private Long price = 0L;
+    private String description;
+
     private Integer maxConnects;
     private Integer maxSends;
     private Integer maxImports;

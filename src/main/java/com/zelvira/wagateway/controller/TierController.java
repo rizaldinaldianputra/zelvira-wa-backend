@@ -36,6 +36,8 @@ public class TierController {
     public ResponseEntity<Tier> updateTier(@PathVariable Long id, @RequestBody Tier tierDetails) {
         return tierService.findById(id).map(tier -> {
             tier.setName(tierDetails.getName());
+            tier.setPrice(tierDetails.getPrice() != null ? tierDetails.getPrice() : 0L);
+            tier.setDescription(tierDetails.getDescription());
             tier.setMaxConnects(tierDetails.getMaxConnects());
             tier.setMaxSends(tierDetails.getMaxSends());
             tier.setMaxImports(tierDetails.getMaxImports());

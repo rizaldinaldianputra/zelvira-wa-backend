@@ -1,10 +1,6 @@
-target/classes
-target/generated-sources
-target/generated-test-sources
-target/maven-status
-target/surefire-reports
-target/test-classes
-target/original-*.jar
+target/
+wajs/
 .git
 *.log
-src
+.idea/
+.vscode/
