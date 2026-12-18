@@ -9,7 +9,6 @@ import com.zelvira.wagateway.repository.AiChatHistoryRepository;
 import com.zelvira.wagateway.repository.DeviceAiSettingRepository;
 import com.zelvira.wagateway.repository.DeviceRepository;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -22,12 +21,6 @@ import java.util.*;
 
 @Service
 public class AiService {
-
-    @Value("${litellm.api.url:http://localhost:4000}")
-    private String liteLlmUrl;
-
-    @Value("${litellm.api.key:sk-zelvira-master-key}")
-    private String liteLlmKey;
 
     @Autowired
     private DeviceAiSettingRepository deviceAiSettingRepository;
@@ -258,8 +251,9 @@ public class AiService {
             }
         }
 
-        // 5. Call LiteLLM router
-        String replyText = callLiteLlm(targetModel, messages, setting.getTemperature(), dynamicApiKey, dynamicApiBase);
+        // 5. Call the configured OpenAI-compatible provider directly
+        String replyText = callOpenAiCompatible(targetModel, messages, setting.getTemperature(), dynamicApiKey,
+                dynamicApiBase);
 
         if (replyText != null && !replyText.trim().isEmpty()) {
             // 6. Save assistant response to history
@@ -290,7 +284,7 @@ public class AiService {
             resolvedApiBase = "https://integrate.api.nvidia.com/v1";
         }
 
-        return callLiteLlm(model, messages, temperature != null ? temperature : 0.7, apiKey, resolvedApiBase);
+        return callOpenAiCompatible(model, messages, temperature != null ? temperature : 0.7, apiKey, resolvedApiBase);
     }
 
     /**
@@ -302,31 +296,27 @@ public class AiService {
     }
 
     /**
-     * Core LiteLLM API call adhering to standard OpenAI /v1/chat/completions
+     * Direct OpenAI-compatible /v1/chat/completions call
      * specification
      */
-    private String callLiteLlm(String model, List<Map<String, String>> messages, Double temperature,
+    private String callOpenAiCompatible(String model, List<Map<String, String>> messages, Double temperature,
             String dynamicApiKey, String dynamicApiBase) {
-        String url = liteLlmUrl + "/v1/chat/completions";
+        if (dynamicApiBase == null || dynamicApiBase.isBlank()) {
+            return "Maaf, Base URL provider AI belum dikonfigurasi.";
+        }
+        String baseUrl = dynamicApiBase.trim().replaceAll("/+$", "");
+        String url = baseUrl.endsWith("/v1") ? baseUrl + "/chat/completions" : baseUrl + "/v1/chat/completions";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        if (liteLlmKey != null && !liteLlmKey.isEmpty()) {
-            headers.setBearerAuth(liteLlmKey);
+        if (dynamicApiKey != null && !dynamicApiKey.isBlank()) {
+            headers.setBearerAuth(dynamicApiKey.trim());
         }
 
         Map<String, Object> body = new HashMap<>();
         body.put("model", model != null ? model : "gemini-1.5-flash");
         body.put("messages", messages);
         body.put("temperature", temperature != null ? temperature : 0.7);
-
-        // BYOR: Inject user's custom API key & Base URL if provided
-        if (dynamicApiKey != null && !dynamicApiKey.isBlank()) {
-            body.put("api_key", dynamicApiKey.trim());
-        }
-        if (dynamicApiBase != null && !dynamicApiBase.isBlank()) {
-            body.put("api_base", dynamicApiBase.trim());
-        }
 
         HttpEntity<Map<String, Object>> request = new HttpEntity<>(body, headers);
 
@@ -342,7 +332,7 @@ public class AiService {
             }
         } catch (org.springframework.web.client.HttpStatusCodeException e) {
             String respBody = e.getResponseBodyAsString();
-            System.err.println("LiteLLM router error (" + e.getStatusCode() + "): " + respBody);
+            System.err.println("AI provider error (" + e.getStatusCode() + "): " + respBody);
             if (respBody.contains("API_KEY_INVALID") || respBody.contains("API key not valid")
                     || respBody.contains("AuthenticationError")) {
                 return "❌ API Key tidak valid. Silakan periksa kembali API Key untuk provider ini di panel BYOR.";
@@ -352,7 +342,7 @@ public class AiService {
             }
             return "Maaf, terjadi kendala pada provider AI: " + e.getStatusCode() + " - " + respBody;
         } catch (Exception e) {
-            System.err.println("Failed to call LiteLLM router: " + e.getMessage());
+            System.err.println("Failed to call AI provider: " + e.getMessage());
             return "Maaf, saat ini asisten AI sedang tidak dapat merespon. Error: " + e.getMessage();
         }
 
